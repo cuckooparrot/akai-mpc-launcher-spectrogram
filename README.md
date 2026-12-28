@@ -8,7 +8,7 @@ MPC. Your project stays loaded.
 
 By **CuckooParrot & Musey** — https://cuckooparrot.com
 
-Version 3.24.1.
+Version 3.24.2.
 
 > **IMPORTANT — SAVE FIRST**
 > The first tap after powering on (and uninstalling) restarts the MPC
@@ -73,7 +73,7 @@ Physical controls used: jog, + / −, SHIFT, PAD BANK A–D (and SHIFT+BROWSE). 
 While the app is open these are captured by the app and do not
 affect the MPC underneath.
 
-**EXIT** closes the app. It also closes after 5 minutes idle.
+**EXIT** closes the app. It also closes after 5 minutes with no activity; for the last 30 seconds it shows "No activity - closing in Ns. Touch or press a key to stay." Touching or pressing a key then cancels the close (that input does nothing else) and restarts the 5 minutes. Loop playback does not count as activity.
 
 ## Uninstall
 

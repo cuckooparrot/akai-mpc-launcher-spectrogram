@@ -336,12 +336,45 @@ static int poll_key(void){
   keys_off=ftell(f); fclose(f); return 0;
 }
 static long tap_duration_ms=0; // duration of last completed tap (PLAY long-press)
-static int wait_tap(int timeout_ms,int*outx,int*outy){
+// Idle-close warning: in the last 30 s of a warned wait, show a countdown
+// banner. Any touch/key then only cancels the close (input is consumed,
+// not acted on) and restarts the full idle period.
+static void draw_idle_banner(int sec){
+  char msg[64]; snprintf(msg,sizeof msg,"No activity - closing in %ds.",sec);
+  pill(180,320,920,150,40,16,40);
+  pill(192,332,896,126,252,232,170);
+  text(640-(int)strlen(msg)*12,352,msg,3,160,40,140);
+  const char*sub="Touch or press a key to stay.";
+  text(640-(int)strlen(sub)*8,412,sub,2,40,16,40);
+}
+static unsigned char*idle_back=NULL;
+static void idle_restore(int*warned){
+  if(*warned&&idle_back){ memcpy(mem,idle_back,1280*800*4); flush_frame(); }
+  *warned=0;
+}
+static int wait_tap_warn(int timeout_ms,int*outx,int*outy,int warn){
   static int ax=-1,ay=-1,down=0; static long down_at=0; // persists across timeouts: long-press duration survives
   long deadline=now_ms()+timeout_ms;
+  int warned=0,last_sec=-1,swallow=0;
   while(now_ms()<deadline){
+    long now=now_ms();
+    if(warn&&timeout_ms>30000&&deadline-now<=30000){
+      int sec=(int)((deadline-now+999)/1000); if(sec<1)sec=1;
+      if(sec!=last_sec){
+        if(!warned){ if(!idle_back) idle_back=malloc(1280*800*4);
+          if(idle_back) memcpy(idle_back,mem,1280*800*4); warned=1; }
+        else if(idle_back) memcpy(mem,idle_back,1280*800*4);
+        draw_idle_banner(sec);
+        flush_frame(); last_sec=sec;
+      }
+    }
     int kc=poll_key();
-    if(kc){ press_release(); *outx=-kc; *outy=-1; return 2; }
+    if(kc){
+      if(warn&&deadline-now_ms()<=30000){ // warning input: cancel only
+        idle_restore(&warned); last_sec=-1; deadline=now_ms()+timeout_ms; continue;
+      }
+      press_release(); *outx=-kc; *outy=-1; return 2;
+    }
     long rem=deadline-now_ms(); if(rem>100)rem=100; if(rem<1)rem=1;
     struct pollfd pfd={touchfd,POLLIN,0};
     if(touchfd<0||poll(&pfd,1,(int)rem)<=0) continue;
@@ -349,9 +382,16 @@ static int wait_tap(int timeout_ms,int*outx,int*outy){
     while(read(touchfd,&ev,sizeof ev)==(ssize_t)sizeof ev){
       if(ev.type==3&&ev.code==0) ax=ev.value;       // ABS_X
       else if(ev.type==3&&ev.code==1) ay=ev.value;  // ABS_Y
-      else if(ev.type==1&&ev.code==0x14a){ if(ev.value&&!down) down_at=now_ms(); down=ev.value; } // BTN_TOUCH
-      else if(ev.type==0&&down&&ax>=0&&ay>=0&&press_cb){ int ux,uy; map_touch(ax,ay,&ux,&uy); press_cb(ux,uy); }
+      else if(ev.type==1&&ev.code==0x14a){ // BTN_TOUCH
+        if(ev.value&&!down){ down_at=now_ms();
+          if(warn&&deadline-now_ms()<=30000){ swallow=1; idle_restore(&warned);
+            last_sec=-1; deadline=now_ms()+timeout_ms; }
+        }
+        down=ev.value;
+      }
+      else if(ev.type==0&&down&&ax>=0&&ay>=0&&press_cb&&!swallow){ int ux,uy; map_touch(ax,ay,&ux,&uy); press_cb(ux,uy); }
       else if(ev.type==0&&!down&&ax>=0&&ay>=0){     // SYN after release
+        if(swallow){ swallow=0; continue; } // warning tap consumed
         int ux,uy; map_touch(ax,ay,&ux,&uy);
         if(applog){fprintf(applog,"tap raw %d %d -> ui %d %d\n",ax,ay,ux,uy);fflush(applog);}
         tap_duration_ms=down_at?now_ms()-down_at:0;
@@ -360,6 +400,12 @@ static int wait_tap(int timeout_ms,int*outx,int*outy){
     }
   }
   return 0;
+}
+static int wait_tap(int timeout_ms,int*outx,int*outy){
+  return wait_tap_warn(timeout_ms,outx,outy,0);
+}
+static int wait_tap_idle(int timeout_ms,int*outx,int*outy){
+  return wait_tap_warn(timeout_ms,outx,outy,1);
 }
 
 static void wait_back(void){ // spectro view: tap or jog push (short or long) returns; consume down+up pair
@@ -986,7 +1032,7 @@ static void draw_spectro(const char*path){
     flush_frame(); wait_back(); stop_playback(); return; }
   const char*name=strrchr(path,'/'); name=name?name+1:path;
   static const int ranges[]={60,75,90,105};
-  int ri=2, zoom=1, idle=0; double centre=0.5, centre_f=0.5; int shift=0; char saved[1100]=""; long saved_at=0;
+  int ri=2, zoom=1; long last_active=now_ms(); double centre=0.5, centre_f=0.5; int shift=0; char saved[1100]=""; long saved_at=0;
   ui_screen=3;
   while(1){
     lit=0; // full redraw: stale press back-buffer must never be restored over it
@@ -1051,17 +1097,27 @@ static void draw_spectro(const char*path){
     frame_button(2,"ZOOM IN",244,150,160);
     frame_button(3,playing?(loop_mode?"LOOP":"STOP"):"PLAY",249,180,40);
     frame_button(4,"BACK",240,70,130);
+    { long rem_idle=300000-(now_ms()-last_active); // loop playback does not reset idle
+      if(rem_idle<=30000){ int sec=(int)((rem_idle+999)/1000); if(sec<1)sec=1;
+        draw_idle_banner(sec); } }
     flush_frame();
     int x,y,r;
   again:
     if(playing&&!loop_mode&&now_ms()>=playing_until){ stop_playback(); continue; } // once: auto STOP->PLAY
     { int tmo=2000;
+      long to_warn=270000-(now_ms()-last_active);
+      if(to_warn<=2000) tmo=1000; // 1 s ticks so the countdown moves each second
       if(playing&&!loop_mode){ long rem=playing_until-now_ms()+50; if(rem<50)rem=50; if(rem<tmo)tmo=(int)rem; }
       r=wait_tap(tmo,&x,&y); }
-    if(r==2&&(x==-7||x==-8||x==-3)){ if(x==-7)shift=1; else if(x==-8)shift=0; goto again; }
+    if(r==2&&(x==-7||x==-8||x==-3)){ if(x==-7)shift=1; else if(x==-8)shift=0;
+      last_active=now_ms(); goto again; } // SHIFT/push-down count as activity (cancel warning)
     if(!r){ if(playing&&!loop_mode&&now_ms()>=playing_until){ stop_playback(); continue; }
-      if(saved[0]){ saved[0]=0; continue; } if(++idle>=150) break; continue; }
-    idle=0;
+      if(now_ms()-last_active>=300000) break; // 5 min idle (warned for last 30 s)
+      if(saved[0]){ saved[0]=0; continue; } continue; }
+    if(now_ms()-last_active>=270000){ // warning input: cancel only, do not act
+      if(x==-7)shift=1; else if(x==-8)shift=0;
+      last_active=now_ms(); continue; }
+    last_active=now_ms();
     if(saved[0]){ struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
       long now=ts.tv_sec*1000+ts.tv_nsec/1000000;
       if(now-saved_at<1500){ if(x==-7)shift=1; else if(x==-8)shift=0; continue; } // keep message, but track SHIFT
@@ -1103,7 +1159,7 @@ static int about_screen(void){
   ui_screen=4;
   psy_plate(); // includes cover_bottom_strip: no baked ZOOM+/PLAY remnants
   text(140,170,"Spectrogram",3,40,16,40);
-  text(140,240,"Version 3.24.1",2,90,40,90);
+  text(140,240,"Version 3.24.2",2,90,40,90);
   text(140,300,"by CuckooParrot & Musey",2,40,16,40);
   text(140,348,"cuckooparrot.com",2,160,40,140);
   for(int j=0;j<151;j++) for(int i=0;i<154;i++){
@@ -1178,7 +1234,7 @@ int main(int argc,char**argv){
   cur_page=page; draw_list(page);
   while(1){
     int x,y;
-    if(!wait_tap(300000,&x,&y)) break; // 5 min idle -> back to MPC
+    if(!wait_tap_idle(300000,&x,&y)) break; // 5 min idle -> back to MPC (30 s warning)
     if(x<0){ // physical key: 1 jog+ 2 jog- 3 push dn 4 push up 5 plus 6 minus 7 shift dn 8 shift up
       static int shift=0; static long long push_at=0;
       int kc=-x, step=shift?10:1;
