@@ -1,6 +1,6 @@
 # Spectrogram for MPC
 
-![Spectrogram icon](icon-flower.png)
+![Spectrogram icon](icon-psychedelic.png)
 
 A WAV file browser and spectrogram viewer for Akai MPC One
 (MPC OS 3.11+) that opens over the MPC screen without stopping the
@@ -8,7 +8,7 @@ MPC. Your project stays loaded.
 
 By **CuckooParrot & Musey** — https://cuckooparrot.com
 
-Version 3.19.0.
+Version 3.24.1.
 
 > **IMPORTANT — SAVE FIRST**
 > The first tap after powering on (and uninstalling) restarts the MPC
@@ -50,10 +50,11 @@ the same way, so save before that first tap.
 
 - **Jog**: move in time. **SHIFT + jog**: zoom in/out (time and
   frequency together, ×1–×16).
-- **+ / −**: dB range (−60 / −75 / −90 / −105 dB).
-- **SHIFT + + / −**: move in frequency.
+- **+ / −**: move in frequency (up / down).
+- **PAD BANK A / B / C / D**: dB range direct (A=−60, B=−75, C=−90, D=−105 dB).
+- **SHIFT + + / −**: dB range step (same 4 stages).
 - Tap the spectrogram to zoom in centred there.
-- Buttons: RANGE, ZOOM−, ZOOM+, PLAY/STOP, BACK.
+- Buttons: RANGE BANK (tap cycles dB range), ZOOM OUT, ZOOM IN, PLAY/STOP/LOOP, BACK.
 - **PLAY** previews only what is on screen: the visible time range,
   band-limited to the visible frequency range (zoom in on a low
   band to hear just the rumble). At zoom ×1 the whole file plays
@@ -66,8 +67,9 @@ the same way, so save before that first tap.
 - Jog press: back to the list.
 - **SHIFT + BROWSE**: save the current view as a PNG in
   `Launchers/Spectrogram/outbox` (debug feature).
+  The PNG uses a plain business-like layout (no frame/buttons).
 
-Physical controls used: jog, + / −, SHIFT (and SHIFT+BROWSE).
+Physical controls used: jog, + / −, SHIFT, PAD BANK A–D (and SHIFT+BROWSE). While Spectrogram is open, BANK presses set the dB range and do not change the pad bank underneath.
 While the app is open these are captured by the app and do not
 affect the MPC underneath.
 

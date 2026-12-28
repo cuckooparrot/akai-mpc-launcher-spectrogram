@@ -136,6 +136,7 @@ ssize_t snd_rawmidi_read(void*rmidi,void*buffer,size_t size){
       else if(b[0]==0x90&&b[1]==0x37&&b[2]) code=6;
       else if(b[0]==0x90&&b[1]==0x31) code=b[2]?7:8;
       else if(b[0]==0x90&&b[1]==0x32) code=b[2]?9:10; // BROWSE (debug save with SHIFT)
+      else if(b[0]==0x90&&b[1]>=0x23&&b[1]<=0x26&&b[2]) code=11+(b[1]-0x23); // PAD BANK A-D (notes 35-38): dB range stages
       if(code){
         int lf=open("/tmp/spectro-keys",O_WRONLY|O_CREAT|O_APPEND,0644);
         if(lf>=0){ char line[8]; int o=snprintf(line,sizeof line,"%d\n",code); if(write(lf,line,o)<0){} close(lf); }
@@ -540,7 +541,11 @@ long snd_pcm_writei(void*pcm,const void*buffer,unsigned long frames){
                   smp=(int32_t)(os*(1.0-t)+smp*t);
                 }
               }
-              int64_t v=(int64_t)sc[i*ch+c]+(int64_t)smp*4096;
+              // Preview mix gain: segment is peak-normalised to -3 dBFS
+              // in the app; x16384 puts that peak at about -15 dBFS in
+              // the S32 stream, leaving headroom for the MPC mix itself
+              // (was x4096, about -28 dBFS: too quiet).
+              int64_t v=(int64_t)sc[i*ch+c]+(int64_t)smp*16384;
               sc[i*ch+c]=v>INT32_MAX?INT32_MAX:v<INT32_MIN?INT32_MIN:(int32_t)v;
             }
           }

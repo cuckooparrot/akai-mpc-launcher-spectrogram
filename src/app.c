@@ -19,6 +19,7 @@
 #include <time.h>
 #include "font.h"
 #include "logo.h"
+#include "frame.h"
 
 static char base_dir[1024]=".";
 static unsigned char*mem; static int touchmode=0; // mem = 1280x800 BGRA frame for overlay add-in
@@ -152,17 +153,21 @@ static float*analyse_grid(const char*path,int*outW,int*outH,double*outDur){
 #define MAXFILES 4000
 static char*files[MAXFILES]; static long fmtime[MAXFILES]; static int nfiles=0;
 static long scan_last_ms=0;
+static void draw_frame(void); static void pill(int,int,int,int,unsigned char,unsigned char,unsigned char);
+static void psy_plate(void);
+static void fit(char*,size_t,const char*,int,int);
 static void scan_progress(const char*dir){
   struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
   long ms=ts.tv_sec*1000+ts.tv_nsec/1000000;
   if(ms-scan_last_ms<250) return; scan_last_ms=ms;
-  rect(0,0,1280,800,176,190,168);
-  text(16,14,"Spectrogram",3,24,32,24);
-  text(980,22,"CuckooParrot & Musey",3,70,84,70);
-  char buf[128]; snprintf(buf,sizeof buf,"scanning WAV files... %d found",nfiles);
-  text(16,300,buf,3,24,32,24);
-  char d[78]; snprintf(d,sizeof d,"%s",dir);
-  text(16,360,d,3,70,84,70);
+  psy_plate();
+  text(140,220,"SCANNING WAV FILES...",3,160,40,140);
+  char buf[128]; snprintf(buf,sizeof buf,"%d found",nfiles);
+  text(140,300,buf,3,40,16,40);
+  char d[64]; fit(d,sizeof d,dir,62,20);
+  text(140,380,d,2,90,40,90);
+  text(140,560,"CuckooParrot & Musey",2,90,40,90);
+  pill(40,706,1200,88,40,16,40);
   flush_frame();
 }
 static void scan(const char*dir,int depth){
@@ -227,7 +232,9 @@ static void light(int x,int y,int w,int h){
   memcpy(press_back,mem,1280*800*4); lit=1; lit_x=x; lit_y=y;
   unsigned char bg[3]; memcpy(bg,mem+((size_t)(y+1)*1280+x+1)*4,3);
   for(int j=y;j<y+h&&j<800;j++) for(int i=x;i<x+w&&i<1280;i++){
-    if(!memcmp(mem+((size_t)j*1280+i)*4,bg,3)) put_ui(i,j,240,142,9);
+    if(ui_screen==3||ui_screen==0||ui_screen==4){ unsigned char*p=mem+((size_t)j*1280+i)*4;
+      put_ui(i,j,(p[2]+255)/2,(p[1]+190)/2,p[0]/3); }
+    else if(!memcmp(mem+((size_t)j*1280+i)*4,bg,3)) put_ui(i,j,240,142,9);
     else put_ui(i,j,24,32,24);
   }
   flush_frame();
@@ -246,6 +253,69 @@ static void fit(char*out,size_t outsz,const char*src,int max,int head){
 static void button(int x,int y,int w,int h,const char*s,unsigned char r,unsigned char g,unsigned char b){
   rect(x,y,w,h,r,g,b);
   text(x+(w-(int)strlen(s)*24)/2,y+(h-48)/2,s,3,24,32,24);
+}
+// spectrogram frame layout (artwork crop 1536x870 -> 1280x800)
+#define SX0 176
+#define SY0 160
+#define SX1 1208
+#define SY1 667
+#define BTN_Y 716
+#define BTN_H 72
+static const int BTN_X[5]={154,371,579,788,1050};
+static const int BTN_W[5]={184,179,175,229,167};
+static unsigned char*frame_bgra=NULL;
+static void draw_frame(void){
+  if(!frame_bgra){ frame_bgra=malloc(1280*800*4); if(!frame_bgra){rect(0,0,1280,800,176,190,168);return;}
+    for(int i=0;i<1280*800;i++){ unsigned v=FRAME565[i];
+      frame_bgra[i*4]=((v&31)<<3)|((v&31)>>2);
+      frame_bgra[i*4+1]=(((v>>5)&63)<<2)|(((v>>5)&63)>>4);
+      frame_bgra[i*4+2]=(((v>>11)&31)<<3)|(((v>>11)&31)>>2);
+      frame_bgra[i*4+3]=255; } }
+  memcpy(mem,frame_bgra,1280*800*4);
+}
+static void pill(int x,int y,int w,int h,unsigned char r,unsigned char g,unsigned char b){
+  int rad=h/2;
+  for(int j=0;j<h;j++) for(int i=0;i<w;i++){
+    int cx=i<rad?rad:(i>=w-rad?w-rad-1:i), cy=rad;
+    int dx=i-cx, dy=j-cy;
+    if((i<rad||i>=w-rad)&&dx*dx+dy*dy>rad*rad) continue;
+    put_ui(x+i,y+j,r,g,b);
+  }
+  // dark outline top/bottom
+  for(int i=rad;i<w-rad;i++){ put_ui(x+i,y,40,16,40); put_ui(x+i,y+1,40,16,40);
+    put_ui(x+i,y+h-1,40,16,40); put_ui(x+i,y+h-2,40,16,40); }
+}
+static void frame_button(int idx,const char*label,unsigned char r,unsigned char g,unsigned char b){
+  int x=BTN_X[idx],w=BTN_W[idx];
+  pill(x-10,BTN_Y-8,w+20,BTN_H+16,40,16,40); // clean plate larger than baked button
+  pill(x,BTN_Y,w,BTN_H,r,g,b);
+  int scale=(int)strlen(label)*24<=w-16?3:2;
+  text(x+(w-(int)strlen(label)*8*scale)/2,BTN_Y+(BTN_H-16*scale)/2,label,scale,40,16,40);
+}
+static void psy_button(int x,int y,int w,int h,const char*label,unsigned char r,unsigned char g,unsigned char b){
+  pill(x-8,y-6,w+16,h+12,40,16,40); // clean plate: no baked label/button remnants at edges
+  pill(x,y,w,h,r,g,b);
+  int scale=(int)strlen(label)*16<=w-16?2:2;
+  text(x+(w-(int)strlen(label)*8*scale)/2,y+(h-16*scale)/2,label,scale,40,16,40);
+}
+// Cover the whole bottom strip (y>=712) so no baked-in spectrogram
+// buttons (RANGE/ZOOM/PLAY/BACK) peek out between this screen's own
+// buttons. Wavy psychedelic bands keep the frame feel without text.
+static void cover_bottom_strip(void){
+  static const unsigned char pal[6][3]={
+    {214,40,140},{249,120,40},{255,183,71},{190,60,140},{120,40,160},{240,70,130}};
+  for(int y=712;y<800;y++) for(int x=0;x<1280;x++){
+    int band=(int)((y-712+16*sin(x*0.008))/15);
+    const unsigned char*c=pal[((band%6)+6)%6];
+    put_ui(x,y,c[0],c[1],c[2]);
+  }
+  rect(0,712,1280,4,40,16,40);
+}
+static void psy_plate(void){ // frame + cream plate covering every baked label
+  draw_frame();
+  rect(56,134,1168,580,40,16,40);
+  rect(64,142,1152,564,250,232,190);
+  cover_bottom_strip();
 }
 static void map_touch(int ax,int ay,int*ux,int*uy){
   double nx=(double)ax/absxmax, ny=(double)ay/absymax;
@@ -497,63 +567,90 @@ static void browser_up(void){
   if(strlen(cur_dir)<6) snprintf(cur_dir,sizeof cur_dir,"/media");
   rebuild_entries(); sel=0;
 }
+#define LIST_PER 8
+#define LIST_X 100
+#define LIST_Y 140
+#define LIST_W 1080
+#define ROW_Y 248
+#define ROW_H 54
 static void draw_list(int page){
   ui_screen=0;
-  rect(0,0,1280,800,176,190,168);
-  text(16,8,"Spectrogram",3,24,32,24);
-  button(330,2,220,60,"UP",140,158,134);
-  button(570,2,260,60,"SEARCH",140,158,134);
-  button(1110,2,166,60,"ABOUT",140,158,134);
-  int per=11, pages=nent?(nent+per-1)/per:1;
-  char info[48]; snprintf(info,sizeof info,"%d items %d/%d",nent,page+1,pages);
-  int ix=1264-(int)strlen(info)*24;
-  text(ix,64,info,3,70,84,70);
-  char raw[1100],hdr[64];
+  psy_plate();
+  psy_button(120,148,180,52,"UP",255,183,71);
+  psy_button(320,148,240,52,"SEARCH",255,138,174);
+  psy_button(980,148,180,52,"ABOUT",127,216,190);
+  int per=LIST_PER, pages=nent?(nent+per-1)/per:1;
+  int ndir=0; for(int i=0;i<nent;i++) if(ent_dir[i]==1)ndir++;
+  char info[64];
+  if(filter_text[0]) snprintf(info,sizeof info,"%d matches",nent);
+  else snprintf(info,sizeof info,"%d folders  %d files",ndir,nent-ndir-(nent&&ent_dir[0]==2?1:0));
+  text(960-(int)strlen(info)*16,158,info,2,90,40,90);
+  char raw[1100],hdr[80];
   if(filter_text[0]) snprintf(raw,sizeof raw,"search \"%s\" (UP clears)",filter_text);
   else snprintf(raw,sizeof raw,"%s",cur_dir);
-  fit(hdr,sizeof hdr,raw,(ix-40)/24,filter_text[0]?8:7); // keep the deepest folder visible
-  text(16,64,hdr,3,24,32,24);
-  rect(0,112-5,1280,1,90,104,88);
+  fit(hdr,sizeof hdr,raw,62,filter_text[0]?10:9);
+  text(124,212,hdr,2,40,16,40);
+  rect(124,240,1032,3,190,60,140);
   if(!nent){
-    text(16,300,filter_text[0]?"No files match.":"No WAV files found.",3,24,32,24);
-    text(16,360,filter_text[0]?"Tap SEARCH to edit, UP to clear.":"Tap EXIT to go back to MPC.",3,70,84,70);
+    text(360,380,filter_text[0]?"No files match.":"No WAV files found.",3,40,16,40);
+    text(300,460,filter_text[0]?"Tap SEARCH to edit, UP to clear.":"Tap EXIT to go back to MPC.",2,90,40,90);
   }
   for(int i=0;i<per;i++){
     int vi=page*per+i; if(vi>=nent)break;
-    int y=108+i*54, on=(vi==sel);
-    if(on) rect(0,y,1280,54,24,32,24);
-    else if(i%2) rect(0,y,1280,54,164,178,156);
-    unsigned char r=on?176:24,g=on?190:32,b=on?168:24;
-    int max=49; char cnt[24]="",line[64];
-    if(ent_dir[vi]==1){
-      rect(20,y+12,18,7,r,g,b); rect(20,y+18,40,24,r,g,b); // folder mark
+    int y=ROW_Y+i*ROW_H, on=(vi==sel);
+    // every row is a pill: folder teal tint, file zebra, selected magenta
+    if(on) pill(108,y+3,1056,48,214,40,140);
+    else if(ent_dir[vi]==1) pill(108,y+3,1056,48,196,236,216);
+    else if(ent_dir[vi]==2) pill(108,y+3,1056,48,255,224,178);
+    else if(i%2) pill(108,y+3,1056,48,255,214,196);
+    else pill(108,y+3,1056,48,255,246,222);
+    unsigned char r=on?255:40,g=on?240:16,b=on?210:40;
+    int max=58; char cnt[24]="",line[72];
+    if(ent_dir[vi]==1){ // folder glyph
+      rect(140,y+18,16,6,r,g,b); rect(140,y+23,36,20,r,g,b);
       snprintf(cnt,sizeof cnt,"%d WAV >",ent_count[vi]);
-      text(1264-(int)strlen(cnt)*24,y+3,cnt,3,r,g,b);
+      text(1148-(int)strlen(cnt)*16,y+11,cnt,2,r,g,b);
       max-=(int)strlen(cnt)+1;
+    }else if(ent_dir[vi]==2){ // up arrow
+      rect(154,y+14,6,28,r,g,b); rect(146,y+20,22,5,r,g,b); rect(150,y+15,14,5,r,g,b);
+    }else{ // file: little waveform bars
+      static const int bh[4]={14,30,20,34};
+      for(int k=0;k<4;k++) rect(140+k*10,y+42-bh[k],6,bh[k],r,g,b);
     }
-    if(ent_dir[vi]==2) snprintf(line,sizeof line,"< .. (up)");
+    if(ent_dir[vi]==2) snprintf(line,sizeof line,".. (up)");
     else fit(line,sizeof line,ent_name[vi],max,max/2);
-    text(76,y+3,line,3,r,g,b);
+    text(192,y+11,line,2,r,g,b);
+  }
+  if(pages>1){ // scrollbar
+    rect(1176,ROW_Y,10,per*ROW_H,230,200,170);
+    int th=per*ROW_H/pages; if(th<36)th=36;
+    int ty=ROW_Y+(per*ROW_H-th)*page/(pages-1);
+    pill(1173,ty,16,th,190,60,140);
   }
   int last=nent?(nent-1)/per:0;
-  button(0,716,420,84,"< PREV",140,158,134);
-  button(440,716,420,84,"NEXT >",140,158,134);
-  if(page==0) rect(60,734,300,48,140,158,134); // no page: blank label
-  if(page>=last) rect(500,734,300,48,140,158,134);
-  button(880,716,400,84,"EXIT",150,90,80);
+  psy_button(BTN_X[0],BTN_Y,BTN_W[0],BTN_H,"< PREV",page>0?255:214,page>0?183:196,page>0?71:186);
+  psy_button(BTN_X[1],BTN_Y,BTN_W[1],BTN_H,"NEXT >",page<last?255:214,page<last?138:196,page<last?174:186);
+  char range[48];
+  if(nent) snprintf(range,sizeof range,"%d-%d / %d  (%d/%d)",page*per+1,
+    page*per+per<nent?page*per+per:nent,nent,page+1,pages);
+  else snprintf(range,sizeof range,"0 items");
+  psy_button(BTN_X[2],BTN_Y,BTN_W[2]+BTN_W[3]+54,BTN_H,range,250,232,190);
+  psy_button(BTN_X[4],BTN_Y,BTN_W[4],BTN_H,"EXIT",255,90,80);
   flush_frame();
 }
 static int cur_page=0;
 static void press_highlight(int x,int y){
   if(ui_screen==0){
-    if(y<64){
-      if(x>=330&&x<550) light(330,2,220,60);
-      else if(x>=570&&x<830) light(570,2,260,60);
-      else if(x>=1110) light(1110,2,166,60);
-    }else if(y>=716){
-      if(x<430) light(0,716,420,84); else if(x<870) light(440,716,420,84); else light(880,716,400,84);
-    }else if(y>=108&&y<702){
-      int row=(y-108)/54; if(cur_page*11+row<nent) light(0,108+row*54,1280,54);
+    if(y>=148&&y<200){
+      if(x>=120&&x<300) light(120,152,180,50);
+      else if(x>=320&&x<560) light(320,152,240,50);
+      else if(x>=980&&x<1160) light(980,152,180,50);
+    }else if(y>=BTN_Y&&y<BTN_Y+BTN_H){
+      if(x>=BTN_X[0]&&x<BTN_X[0]+BTN_W[0]) light(BTN_X[0],BTN_Y,BTN_W[0],BTN_H);
+      else if(x>=BTN_X[1]&&x<BTN_X[1]+BTN_W[1]) light(BTN_X[1],BTN_Y,BTN_W[1],BTN_H);
+      else if(x>=BTN_X[4]&&x<BTN_X[4]+BTN_W[4]) light(BTN_X[4],BTN_Y,BTN_W[4],BTN_H);
+    }else if(y>=ROW_Y&&y<ROW_Y+LIST_PER*ROW_H){
+      int row=(y-ROW_Y)/ROW_H; if(cur_page*LIST_PER+row<nent) light(108,ROW_Y+row*ROW_H+3,1056,48);
     }
   }else if(ui_screen==1){
     if(y>=640&&y<760){ if(x>=16&&x<616) light(16,640,600,120); else if(x>=664&&x<1264) light(664,640,600,120); }
@@ -567,13 +664,11 @@ static void press_highlight(int x,int y){
       light(i*kw+4,100+r*142,kw-8,134);
     }
   }else if(ui_screen==3){
-    if(y>=744){
-      if(x<256) light(0,744,252,56); else if(x<512) light(256,744,252,56);
-      else if(x<768) light(512,744,252,56); else if(x<1024) light(768,744,252,56);
-      else light(1024,744,252,56);
+    if(y>=BTN_Y&&y<BTN_Y+BTN_H){
+      for(int i=0;i<5;i++) if(x>=BTN_X[i]&&x<BTN_X[i]+BTN_W[i]) light(BTN_X[i],BTN_Y,BTN_W[i],BTN_H);
     }
   }else if(ui_screen==4){
-    if(y>=716){ if(x<330) light(16,716,300,84); else if(x>=980) light(980,716,300,84); }
+    if(y>=BTN_Y&&y<BTN_Y+BTN_H){ if(x>=154&&x<484) light(154,BTN_Y,330,BTN_H); else if(x>=950&&x<1217) light(950,BTN_Y,267,BTN_H); }
   }
 }
 static const char*analysing_name="";
@@ -582,17 +677,34 @@ static int last_pct=-1;
 static void progress_ui(int pct){
   if(pct==last_pct) return; last_pct=pct;
   ui_screen=5;
-  rect(0,0,1280,800,176,190,168);
-  char nm[64]; fit(nm,sizeof nm,analysing_name,52,26);
-  text(16,14,nm,3,24,32,24);
+  psy_plate();
+  text(140,190,"ANALYSING...",3,160,40,140);
+  char nm[64]; fit(nm,sizeof nm,analysing_name,62,26);
+  text(140,262,nm,2,40,16,40);
+  char pc[16]; snprintf(pc,sizeof pc,"%d%%",pct);
+  text(1140-(int)strlen(pc)*24,190,pc,3,40,16,40);
+  // rainbow progress pill
+  pill(132,352,1016,56,40,16,40);
+  pill(140,360,1000,40,255,246,222);
+  int fw=1000*pct/100;
+  for(int x=0;x<fw;x++){
+    float t=(float)x/1000; unsigned char r,g,b; colour(0.15f+0.85f*t,&r,&g,&b);
+    rect(140+x,360,1,40,r,g,b);
+  }
+  if(fw>40){ pill(140,360,40,40,87,16,110); } // round the left cap back in
   char buf[96];
   long el=(long)(time(NULL)-analyse_start);
-  if(pct>2) snprintf(buf,sizeof buf,"analysing... %d%%  about %ld sec left",pct,el*(100-pct)/pct);
-  else snprintf(buf,sizeof buf,"analysing... %d%%",pct);
-  text(16,300,buf,3,24,32,24);
-  rect(16,360,1248,40,140,158,134);
-  rect(16,360,1248*pct/100,40,240,142,9);
-  text(16,440,"tap anywhere to cancel",3,70,84,70);
+  if(pct>2) snprintf(buf,sizeof buf,"about %ld sec left",el*(100-pct)/pct);
+  else snprintf(buf,sizeof buf,"warming up the flowers...");
+  text(140,440,buf,2,90,40,90);
+  for(int i=0;i<48;i++){ // groovy waveform bars while waiting
+    int bh=18+(int)(34*fabs(sin(i*0.55+pct*0.12)));
+    unsigned char r,g,b; colour(0.2f+0.75f*i/47,&r,&g,&b);
+    pill(150+i*20,600-bh,12,bh,r,g,b);
+  }
+  pill(40,706,1200,88,40,16,40); // cover baked buttons: not tappable here
+  pill(420,716,440,68,255,183,71);
+  text(640-22*8,734,"TAP ANYWHERE TO CANCEL",2,40,16,40);
   flush_frame();
 }
 
@@ -653,6 +765,55 @@ static int save_frame_png(const char*wavpath,char*out,size_t outsz){
   png_chunk(f,"IEND",NULL,0);
   if(fclose(f)!=0) return -1;
   return 0;
+}
+
+// PNG export is business-like: plain LCD layout, no psychedelic frame/buttons.
+// Renders into a scratch buffer (mem swapped), saves, restores screen buffer.
+static int save_plain_png(const char*path,const float*grid,int W,int H,double dur,
+    const char*name,int zoom,int range_db,double start,double span,
+    double fstart,double fspan,char*out,size_t outsz){
+  unsigned char*scratch=malloc(1280*800*4); if(!scratch) return -1;
+  unsigned char*screen=mem; mem=scratch;
+  rect(0,0,1280,800,176,190,168);
+  char tn[96]; fit(tn,sizeof tn,name,52,26);
+  text(8,6,tn,2,24,32,24);
+  char st[96]; snprintf(st,sizeof st,"zoom x%d range -%ddB",zoom,range_db);
+  text(1272-(int)strlen(st)*16,6,st,2,24,32,24);
+  const int X0=64,Y0=44,X1=1264,Y1=756;
+  for(int uy=Y0;uy<Y1;uy++) for(int ux=X0;ux<X1;ux++){
+    int gx=(int)((start+span*(ux-X0)/(X1-X0))*W);
+    double fr=fstart+fspan*(1.0-(double)(uy-Y0)/(Y1-Y0));
+    int gy=(int)((1.0-fr)*H);
+    if(gx>=W)gx=W-1; if(gx<0)gx=0; if(gy>=H)gy=H-1; if(gy<0)gy=0;
+    unsigned char r,g,b; colour((grid[gy*W+gx]+range_db)/range_db,&r,&g,&b);
+    put_ui(ux,uy,r,g,b);
+  }
+  static const double fl[]={100,1000,10000,20,20000,50,200,500,2000,5000,30,300,3000,70,700,7000,150,1500,15000};
+  int used[19],nu=0;
+  for(int i=0;i<19;i++){
+    double frac=log10(fl[i]/20.0)/3.0;
+    if(frac<fstart||frac>fstart+fspan) continue;
+    int y=Y1-1-(int)((frac-fstart)/fspan*(Y1-Y0-1));
+    rect(X0-6,y,6,2,24,32,24);
+    int k; for(k=0;k<nu;k++) if(abs(used[k]-y)<36) break;
+    if(k<nu) continue;
+    used[nu++]=y;
+    char fb[16]; if(fl[i]>=1000) snprintf(fb,sizeof fb,"%gk",fl[i]/1000);
+    else snprintf(fb,sizeof fb,"%g",fl[i]);
+    int ly=y-16; if(ly<Y0+4)ly=Y0+4; if(ly>Y1-36)ly=Y1-36;
+    text(58-(int)strlen(fb)*16,ly,fb,2,24,32,24);
+  }
+  for(int i=0;i<=4;i++){
+    int x=X0+(X1-X0)*i/4;
+    char buf[32]; snprintf(buf,sizeof buf,"%.2fs",dur*(start+span*i/4));
+    rect(x<X1?x:X1-2,Y1,2,4,24,32,24);
+    int tw=(int)strlen(buf)*16, tx=x-(i?tw/2:0);
+    if(tx<0)tx=0; if(tx+tw>1276)tx=1276-tw;
+    text(tx,Y1+6,buf,2,24,32,24);
+  }
+  int rc=save_frame_png(path,out,outsz);
+  mem=screen; free(scratch);
+  return rc;
 }
 
 static int playing=0; static long playing_until=0; static int loop_mode=0; // PLAY long-press
@@ -734,6 +895,16 @@ static void play_wav(const char*path,double t_start,double t_span,double f_low,d
   if((use_hp||use_lp)&&filt_peak>1e-9&&orig_peak>filt_peak){
     gain=orig_peak/filt_peak; if(gain>3.98)gain=3.98;
   }
+  // Peak-normalise the rendered segment to about -3 dBFS so quiet
+  // samples/bands preview at a useful level. Boost is capped at
+  // +18 dB (x8) so near-silent segments do not explode; hot segments
+  // are pulled down to the same ceiling instead of clipping.
+  double rendered_peak=filt_peak*gain;
+  if(rendered_peak>1e-9){
+    double norm=0.708/rendered_peak;
+    if(norm>8.0)norm=8.0;
+    gain*=norm;
+  }
   int16_t*seg=malloc(sizeof(int16_t)*out*2);
   if(!seg){ free(buf); free(w.data); if(restart){playing=0;playing_until=0;} return; }
   for(long i=0;i<out;i++){
@@ -741,7 +912,7 @@ static void play_wav(const char*path,double t_start,double t_span,double f_low,d
     if(fade>0&&i<fade) v*=(double)i/fade;
     if(fade>0&&i>=out-fade) v*=(double)(out-1-i)/fade;
     if(v>1)v=1; if(v<-1)v=-1;
-    short sv=(short)(v*20000); seg[i*2]=sv; seg[i*2+1]=sv;
+    short sv=(short)(v*32767); seg[i*2]=sv; seg[i*2+1]=sv;
   }
   free(buf);
   free(w.data);
@@ -807,10 +978,11 @@ static void draw_spectro(const char*path){
   int W,H; double dur;
   float*grid=analyse_grid(path,&W,&H,&dur);
   analyse_progress=NULL;
-  if(!grid){ rect(0,0,1280,800,176,190,168);
-    char en[64]; fit(en,sizeof en,analysing_name,52,26); text(16,14,en,3,24,32,24);
-    text(16,300,analyse_cancelled?"Cancelled.":"Could not read this WAV.",3,24,32,24);
-    text(16,360,"Tap to go back.",3,70,84,70);
+  if(!grid){ psy_plate();
+    char en[64]; fit(en,sizeof en,analysing_name,62,26); text(140,220,en,2,40,16,40);
+    text(140,320,analyse_cancelled?"Cancelled.":"Could not read this WAV.",3,160,40,140);
+    text(140,420,"Tap to go back.",2,90,40,90);
+    pill(40,706,1200,88,40,16,40);
     flush_frame(); wait_back(); stop_playback(); return; }
   const char*name=strrchr(path,'/'); name=name?name+1:path;
   static const int ranges[]={60,75,90,105};
@@ -818,8 +990,8 @@ static void draw_spectro(const char*path){
   ui_screen=3;
   while(1){
     lit=0; // full redraw: stale press back-buffer must never be restored over it
-    rect(0,0,1280,800,176,190,168);
-    const int X0=64,Y0=44,X1=1264,Y1=712;
+    draw_frame();
+    const int X0=SX0,Y0=SY0,X1=SX1,Y1=SY1;
     double span=1.0/zoom, start=centre-span/2;
     if(start<0)start=0; if(start+span>1)start=1-span; centre=start+span/2;
     double fspan=1.0/zoom, fstart=centre_f-fspan/2;
@@ -831,6 +1003,10 @@ static void draw_spectro(const char*path){
         play_wav(path,start,span,flo,fhi,0); // seamless swap, position kept
       else if(!loop_mode&&now_ms()>=playing_until) stop_playback();
     }
+    // clean plates larger than every baked label: freq panel + plot surround + time strip
+    rect(64,142,1160,540,252,232,170);
+    pill(84,660,1148,54,252,232,170);
+    rect(112,660,1092,54,252,232,170);
     for(int uy=Y0;uy<Y1;uy++) for(int ux=X0;ux<X1;ux++){
       int gx=(int)((start+span*(ux-X0)/(X1-X0))*W); double fr=fstart+fspan*(1.0-(double)(uy-Y0)/(Y1-Y0)); int gy=(int)((1.0-fr)*H);
       if(gx>=W)gx=W-1; if(gx<0)gx=0; if(gy>=H)gy=H-1;
@@ -838,38 +1014,43 @@ static void draw_spectro(const char*path){
       put_ui(ux,uy,r,g,b);
     }
     char st[96];
-    snprintf(st,sizeof st,"zoom x%d range -%ddB",zoom,ranges[ri]);
+    snprintf(st,sizeof st,"zoom x%d -%ddB",zoom,ranges[ri]);
     int sx=1264-(int)strlen(st)*16;
-    text(sx,8,st,2,24,32,24);
-    char tn[96]; fit(tn,sizeof tn,name,(sx-48)/16,24); text(16,8,tn,2,24,32,24);
+    pill(sx-10,6,(int)strlen(st)*16+20,40,252,232,170);
+    text(sx,10,st,2,40,16,40);
+    char tn[96]; fit(tn,sizeof tn,name,26,12);
+    pill(6,6,(int)strlen(tn)*16+20,40,252,232,170);
+    text(16,10,tn,2,40,16,40);
     // decades first, then the rest only where they do not overlap
     static const double fl[]={100,1000,10000,20,20000,50,200,500,2000,5000,30,300,3000,70,700,7000,150,1500,15000};
+    rect(70,Y0-8,104,Y1-Y0+16,252,232,170);
     int used[19],nu=0;
     for(int i=0;i<19;i++){
       double frac=log10(fl[i]/20.0)/3.0;
       if(frac<fstart||frac>fstart+fspan) continue;
       int y=Y1-1-(int)((frac-fstart)/fspan*(Y1-Y0-1));
-      rect(X0-6,y,6,2,24,32,24);
+      rect(X0-6,y,6,2,40,16,40);
       int k; for(k=0;k<nu;k++) if(abs(used[k]-y)<36) break;
       if(k<nu) continue;
       used[nu++]=y;
       char fb[16]; if(fl[i]>=1000) snprintf(fb,sizeof fb,"%gk",fl[i]/1000); else snprintf(fb,sizeof fb,"%g",fl[i]);
-      int ly=y-16; if(ly<44)ly=44; text(56-(int)strlen(fb)*16,ly,fb,2,24,32,24);
+      int ly=y-16; if(ly<Y0+4)ly=Y0+4; if(ly>Y1-36)ly=Y1-36; text(164-(int)strlen(fb)*16,ly,fb,2,40,16,40);
     }
     for(int i=0;i<=4;i++){
       int x=X0+(X1-X0)*i/4;
       char buf[32]; snprintf(buf,sizeof buf,"%.2fs",dur*(start+span*i/4));
-      rect(x<X1?x:X1-2,Y1,2,4,24,32,24);
+      rect(x<X1?x:X1-2,Y1,2,4,40,16,40);
       int tw=(int)strlen(buf)*16, tx=x-(i?tw/2:0); if(tx+tw>1276)tx=1276-tw;
-      text(tx,Y1+2,buf,2,24,32,24);
+      pill(tx-24,Y1+2,tw+48,40,255,214,196);
+      text(tx,Y1+6,buf,2,40,16,40);
     }
-    if(saved[0]){ rect(190,340,900,120,176,190,168); rect(190,340,900,6,24,32,24);
-      text(230,380,saved,3,24,32,24); }
-    button(0,744,252,56,"RANGE",140,158,134);
-    button(256,744,252,56,"ZOOM-",140,158,134);
-    button(512,744,252,56,"ZOOM+",140,158,134);
-    button(768,744,252,56,playing?(loop_mode?"LOOP":"STOP"):"PLAY",120,170,110);
-    button(1024,744,252,56,"BACK",150,90,80);
+    if(saved[0]){ pill(190,340,900,120,252,232,170);
+      text(230,380,saved,3,40,16,40); }
+    frame_button(0,"RANGE BANK",244,150,160);
+    frame_button(1,"ZOOM OUT",244,150,160);
+    frame_button(2,"ZOOM IN",244,150,160);
+    frame_button(3,playing?(loop_mode?"LOOP":"STOP"):"PLAY",249,180,40);
+    frame_button(4,"BACK",240,70,130);
     flush_frame();
     int x,y,r;
   again:
@@ -886,27 +1067,28 @@ static void draw_spectro(const char*path){
       if(now-saved_at<1500){ if(x==-7)shift=1; else if(x==-8)shift=0; continue; } // keep message, but track SHIFT
       saved[0]=0; }
     if(x>=0){ // tap
-      if(y>=744){
-        if(x<256) ri=(ri+1)%4;
-        else if(x<512){ if(zoom>1)zoom/=2; }
-        else if(x<768){ if(zoom<16)zoom*=2; }
-        else if(x<1024){ if(playing) stop_playback(); // tap (any length) stops
+      if(y>=BTN_Y&&y<BTN_Y+BTN_H&&x>=BTN_X[0]&&x<BTN_X[4]+BTN_W[4]){
+        if(x<BTN_X[1]) ri=(ri+1)%4;
+        else if(x<BTN_X[2]){ if(zoom>1)zoom/=2; }
+        else if(x<BTN_X[3]){ if(zoom<16)zoom*=2; }
+        else if(x<BTN_X[4]){ if(playing) stop_playback(); // tap (any length) stops
           else { loop_mode=tap_duration_ms>=600; // long-press PLAY = loop
             play_wav(path,start,span,20.0*pow(10.0,3*fstart),20.0*pow(10.0,3*(fstart+fspan)),1); } }
         else break;
-      }else if(x>=64&&x<1264&&y>=44&&y<712){ // tap centre: zoom in there
-        centre=start+span*(x-64)/1200.0; centre_f=fstart+fspan*(1.0-(double)(y-44)/668); if(zoom<16)zoom*=2;
+      }else if(x>=SX0&&x<SX1&&y>=SY0&&y<SY1){ // tap centre: zoom in there
+        centre=start+span*(x-SX0)/(double)(SX1-SX0); centre_f=fstart+fspan*(1.0-(double)(y-SY0)/(SY1-SY0)); if(zoom<16)zoom*=2;
       }else{ flush_frame(); goto again; } // margins: ignore
     }else{
       int kc=-x;
       if(kc==7)shift=1; else if(kc==8)shift=0;
       else if(kc==1){ if(shift){ if(zoom<16)zoom*=2; } else centre+=span/10; }
       else if(kc==2){ if(shift){ if(zoom>1)zoom/=2; } else centre-=span/10; }
-      else if(kc==5){ if(shift) centre_f+=fspan/4; else ri=(ri+1)%4; }
-      else if(kc==6){ if(shift) centre_f-=fspan/4; else ri=(ri+3)%4; }
+      else if(kc==5){ if(shift) ri=(ri+1)%4; else centre_f+=fspan/4; } // + freq up, SHIFT+ RANGE
+      else if(kc==6){ if(shift) ri=(ri+3)%4; else centre_f-=fspan/4; } // - freq down, SHIFT- RANGE
+      else if(kc>=11&&kc<=14) ri=kc-11; // PAD BANK A-D: -60/-75/-90/-105 dB direct
       else if(kc==4) break; // jog push up: back
       else if(kc==9&&shift){ char out[1100]; // SHIFT+BROWSE: save PNG (debug)
-          if(save_frame_png(path,out,sizeof out)==0){
+          if(save_plain_png(path,grid,W,H,dur,name,zoom,ranges[ri],start,span,fstart,fspan,out,sizeof out)==0){
             const char*bn=strrchr(out,'/'); snprintf(saved,sizeof saved,"PNG saved in the Outbox directory"); (void)out;
           } else snprintf(saved,sizeof saved,"save failed");
           { struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
@@ -919,22 +1101,22 @@ static void draw_spectro(const char*path){
 }
 static int about_screen(void){
   ui_screen=4;
-  rect(0,0,1280,800,176,190,168);
-  text(16,60,"Spectrogram",4,24,32,24);
-  text(16,140,"Version 3.19.0",3,70,84,70);
-  text(16,220,"by CuckooParrot & Musey",3,24,32,24);
-  text(16,280,"cuckooparrot.com",3,30,60,120);
+  psy_plate(); // includes cover_bottom_strip: no baked ZOOM+/PLAY remnants
+  text(140,170,"Spectrogram",3,40,16,40);
+  text(140,240,"Version 3.24.1",2,90,40,90);
+  text(140,300,"by CuckooParrot & Musey",2,40,16,40);
+  text(140,348,"cuckooparrot.com",2,160,40,140);
   for(int j=0;j<151;j++) for(int i=0;i<154;i++){
     const unsigned char*px=&LOGO[(j*154+i)*4];
-    if(px[3]>128) put_ui(1000+i,60+j,px[0],px[1],px[2]);
+    if(px[3]>128) put_ui(960+i,180+j,px[0],px[1],px[2]);
   }
-  text(16,380,"A WAV spectrogram browser for MPC.",3,24,32,24);
-  text(16,440,"Opens over the MPC screen; MPC keeps running.",3,24,32,24);
-  text(16,520,"Font: EmuTOS 8x16 (GPL-2.0-or-later)",3,70,84,70);
-  button(16,716,300,84,"UNINSTALL",150,140,110);
-  button(980,716,300,84,"BACK",128,146,122);
+  text(140,430,"A WAV spectrogram browser for MPC.",2,40,16,40);
+  text(140,478,"Opens over the MPC screen; MPC keeps running.",2,40,16,40);
+  text(140,560,"Font: EmuTOS 8x16 (GPL-2.0-or-later)",2,90,40,90);
+  psy_button(154,BTN_Y,330,BTN_H,"UNINSTALL",255,183,71);
+  psy_button(950,BTN_Y,267,BTN_H,"BACK",127,216,190);
   flush_frame();
-  int x,y; if(wait_tap(300000,&x,&y)&&x>=0&&y>=716&&x<330) return 1;
+  int x,y; if(wait_tap(300000,&x,&y)&&x>=154&&x<484&&y>=BTN_Y&&y<BTN_Y+BTN_H) return 1;
   return 0;
 }
 static int uninstall_confirm(void){ // returns 1 if confirmed
@@ -960,9 +1142,10 @@ int main(int argc,char**argv){
   FILE*rf;  snprintf(path,sizeof path,"%s/touch.txt",base);
   rf=fopen(path,"r"); if(rf){ if(fscanf(rf,"%d",&touchmode)!=1)touchmode=0; fclose(rf); }
   mem=calloc(1280*800,4);
-  rect(0,0,1280,800,176,190,168);
-  text(16,300,"scanning WAV files...",3,24,32,24);
-  text(16,340,"CuckooParrot & Musey",3,70,84,70);
+  psy_plate();
+  text(140,300,"SCANNING WAV FILES...",3,160,40,140);
+  text(140,380,"CuckooParrot & Musey",2,90,40,90);
+  pill(40,706,1200,88,40,16,40);
   flush_frame();
   // scan MPC drives
   DIR*d=opendir("/media");
@@ -989,7 +1172,7 @@ int main(int argc,char**argv){
   usleep(700000);
   char buf[4096]; if(touchfd>=0) while(read(touchfd,buf,sizeof buf)>0){}
   rebuild_view(); rebuild_entries();
-  int page=0, per=11;
+  int page=0, per=LIST_PER;
   int maxpage=nent?(nent-1)/per:0;
   press_cb=press_highlight;
   cur_page=page; draw_list(page);
@@ -1002,8 +1185,8 @@ int main(int argc,char**argv){
       if(kc==7)shift=1; else if(kc==8)shift=0;
       else if(kc==1){ sel+=step; if(sel>=nent)sel=nent?nent-1:0; }
       else if(kc==2){ sel-=step; if(sel<0)sel=0; }
-      else if(kc==5){ sel+=11; if(sel>=nent)sel=nent?nent-1:0; }
-      else if(kc==6){ sel-=11; if(sel<0)sel=0; }
+      else if(kc==5){ sel+=LIST_PER; if(sel>=nent)sel=nent?nent-1:0; }
+      else if(kc==6){ sel-=LIST_PER; if(sel<0)sel=0; }
       else if(kc==3){ struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts); push_at=ts.tv_sec*1000LL+ts.tv_nsec/1000000; }
       else if(kc==4){
         struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
@@ -1018,20 +1201,21 @@ int main(int argc,char**argv){
       page=nent?sel/per:0; maxpage=nent?(nent-1)/per:0; cur_page=page; draw_list(page);
       continue;
     }
-    if(y<64){
-      if(x>=1110){ if(about_screen()&&uninstall_confirm()) break; }
-      else if(x>=330&&x<550) browser_up();
-      else if(x>=570&&x<830) search_keyboard();
+    if(y>=148&&y<200){
+      if(x>=980&&x<1160){ if(about_screen()&&uninstall_confirm()) break; }
+      else if(x>=120&&x<300) browser_up();
+      else if(x>=320&&x<560) search_keyboard();
       else { draw_list(page); continue; }
       rebuild_view(); rebuild_entries(); page=0; sel=0; maxpage=nent?(nent-1)/per:0;
       cur_page=page; draw_list(page);
-    }else if(y>=716){
-      if(x<430){ if(page>0){ page--; sel=page*per; } }
-      else if(x<870){ if(page<maxpage){ page++; sel=page*per; } }
-      else break;
+    }else if(y>=BTN_Y&&y<BTN_Y+BTN_H){
+      if(x>=BTN_X[0]&&x<BTN_X[0]+BTN_W[0]){ if(page>0){ page--; sel=page*per; } }
+      else if(x>=BTN_X[1]&&x<BTN_X[1]+BTN_W[1]){ if(page<maxpage){ page++; sel=page*per; } }
+      else if(x>=BTN_X[4]&&x<BTN_X[4]+BTN_W[4]) break;
+      else { draw_list(page); continue; }
       cur_page=page; draw_list(page);
-    }else if(y>=108&&y<702&&page*per+(y-108)/54<nent){
-      int vi=page*per+(y-108)/54;
+    }else if(y>=ROW_Y&&y<ROW_Y+LIST_PER*ROW_H&&page*per+(y-ROW_Y)/ROW_H<nent){
+      int vi=page*per+(y-ROW_Y)/ROW_H;
       sel=vi;
       if(ent_dir[vi]==2){ browser_up(); page=0; }
       else if(ent_dir[vi]==1){ snprintf(cur_dir,sizeof cur_dir,"%s",ent_path[vi]); rebuild_entries(); sel=0; page=0; }
