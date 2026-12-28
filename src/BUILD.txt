@@ -1,0 +1,11 @@
+Spectrogram for MPC - source code
+Copyright (C) 2026 CuckooParrot & Musey
+Font: EmuTOS 8x16 system font, Copyright (C) 2001-2021 The EmuTOS development team
+Licensed under GPL-2.0-or-later. See LICENSE.txt in Launchers/Spectrogram.
+
+Build (zig cc, static musl):
+  zig cc -O2 -target arm-linux-musleabihf -static -o app-arm32 app.c -lm
+  zig cc -O2 -target aarch64-linux-musl -static -o app-arm64 app.c -lm
+  zig cc -O2 -target arm-linux-musleabihf -static -o helper-arm32 helper.c -lm
+  zig cc -O2 -target aarch64-linux-musl -static -o helper-arm64 helper.c -lm
+  zig cc -O2 -target arm-linux-gnueabihf -shared -fPIC -o spectro_overlay.so overlay.c -ldl
