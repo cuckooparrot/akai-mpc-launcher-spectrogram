@@ -1,6 +1,6 @@
 # Spectrogram for MPC
 
-![Spectrogram icon](icon-psychedelic.png)
+![Spectrogram — a woman's hair flowing into a spectrogram](screenshots/hero-woman-hair-spectrogram.png)
 
 A WAV file browser and spectrogram viewer for Akai MPC One
 (MPC OS 3.11+) that opens over the MPC screen without stopping the
@@ -8,7 +8,15 @@ MPC. Your project stays loaded.
 
 By **CuckooParrot & Musey** — https://cuckooparrot.com
 
-Version 3.24.3.
+Version 3.24.4.
+
+## What's new in 3.24.4
+
+- New launcher icon: a big psychedelic sun with wavy spectrogram
+  stripes, readable at the 70×70 tile size (`button.png`).
+- No behaviour, playback or control changes from 3.24.3.
+
+![Spectrogram ABOUT screen](screenshots/about-v3.24.3.png)
 
 > **IMPORTANT — SAVE FIRST**
 > The first tap after powering on (and uninstalling) restarts the MPC
@@ -42,6 +50,10 @@ the same way, so save before that first tap.
   files they contain. Tap a folder to go in, `.. (up)` / UP /
   jog long-press to go up.
 - **SEARCH** filters by file name as you type. UP clears the search.
+- Browser keys: **jog** moves the selection (SHIFT + jog: 10 at a
+  time), **+ / −** pages up/down, **jog press** opens the selected
+  folder/file, **jog long-press** goes up. PREV / NEXT / EXIT are
+  also on screen.
 - Tap a WAV file (or jog short-press) to see its spectrogram:
   time across, frequency 20 Hz – 20 kHz up (log scale),
   colour = level. Analysing shows progress; tap to cancel.

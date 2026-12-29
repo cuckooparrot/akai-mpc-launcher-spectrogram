@@ -1171,7 +1171,7 @@ static int about_screen(void){
     if(px[3]>128) put_ui(924+i,36+j,px[0],px[1],px[2]);
   }
   text(908,282,"Spectrogram",3,40,16,40);
-  text(972,340,"Version 3.24.3",2,160,40,140);
+  text(972,340,"Version 3.24.4",2,160,40,140);
   text(856,388,"by CuckooParrot & Musey",2,40,16,40);
   text(920,428,"cuckooparrot.com",2,160,40,140);
   text(872,484,"A WAV spectrogram",2,40,16,40);
