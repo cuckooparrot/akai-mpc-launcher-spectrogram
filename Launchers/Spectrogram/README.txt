@@ -1,4 +1,4 @@
-Spectrogram 3.24.2 for MPC One / MPC OS 3.11+
+Spectrogram 3.24.3 for MPC One / MPC OS 3.11+
 by CuckooParrot & Musey
 https://cuckooparrot.com
 

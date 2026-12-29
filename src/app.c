@@ -20,6 +20,7 @@
 #include "font.h"
 #include "logo.h"
 #include "frame.h"
+#include "about_art.h"
 
 static char base_dir[1024]=".";
 static unsigned char*mem; static int touchmode=0; // mem = 1280x800 BGRA frame for overlay add-in
@@ -1157,18 +1158,27 @@ static void draw_spectro(const char*path){
 }
 static int about_screen(void){
   ui_screen=4;
-  psy_plate(); // includes cover_bottom_strip: no baked ZOOM+/PLAY remnants
-  text(140,170,"Spectrogram",3,40,16,40);
-  text(140,240,"Version 3.24.2",2,90,40,90);
-  text(140,300,"by CuckooParrot & Musey",2,40,16,40);
-  text(140,348,"cuckooparrot.com",2,160,40,140);
-  for(int j=0;j<151;j++) for(int i=0;i<154;i++){
-    const unsigned char*px=&LOGO[(j*154+i)*4];
-    if(px[3]>128) put_ui(960+i,180+j,px[0],px[1],px[2]);
+  // Rumble-style ABOUT: Shu-supplied artwork left, info column right
+  for(int y=0;y<800;y++) for(int x=0;x<800;x++){
+    unsigned v=ABOUT565[(y*640/800)*640+(x*640/800)];
+    put_ui(x,y,((v>>11)&31)*255/31,((v>>5)&63)*255/63,(v&31)*255/31);
   }
-  text(140,430,"A WAV spectrogram browser for MPC.",2,40,16,40);
-  text(140,478,"Opens over the MPC screen; MPC keeps running.",2,40,16,40);
-  text(140,560,"Font: EmuTOS 8x16 (GPL-2.0-or-later)",2,90,40,90);
+  rect(800,0,480,800,250,232,190);
+  rect(800,0,8,800,40,16,40);
+  // CuckooParrot logo, larger (154x151 -> 231x226), centred in column
+  for(int j=0;j<226;j++) for(int i=0;i<231;i++){
+    const unsigned char*px=&LOGO[((j*151/226)*154+(i*154/231))*4];
+    if(px[3]>128) put_ui(924+i,36+j,px[0],px[1],px[2]);
+  }
+  text(908,282,"Spectrogram",3,40,16,40);
+  text(972,340,"Version 3.24.3",2,160,40,140);
+  text(856,388,"by CuckooParrot & Musey",2,40,16,40);
+  text(920,428,"cuckooparrot.com",2,160,40,140);
+  text(872,484,"A WAV spectrogram",2,40,16,40);
+  text(904,520,"browser for MPC.",2,40,16,40);
+  text(840,568,"Opens over the MPC screen;",2,90,40,90);
+  text(920,604,"MPC keeps running.",2,90,40,90);
+  text(856,648,"Font: EmuTOS 8x16",2,90,40,90);
   psy_button(154,BTN_Y,330,BTN_H,"UNINSTALL",255,183,71);
   psy_button(950,BTN_Y,267,BTN_H,"BACK",127,216,190);
   flush_frame();

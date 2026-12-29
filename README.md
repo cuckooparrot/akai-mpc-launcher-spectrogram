@@ -8,7 +8,7 @@ MPC. Your project stays loaded.
 
 By **CuckooParrot & Musey** — https://cuckooparrot.com
 
-Version 3.24.2.
+Version 3.24.3.
 
 > **IMPORTANT — SAVE FIRST**
 > The first tap after powering on (and uninstalling) restarts the MPC
